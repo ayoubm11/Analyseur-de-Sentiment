@@ -1,0 +1,11 @@
+torch
+transformers
+gradio
+numpy
+pandas
+matplotlib
+seaborn
+wordcloud
+datasets
+accelerate
+scikit-learn
