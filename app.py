@@ -1,9 +1,13 @@
 import gradio as gr
 from transformers import pipeline
 import json
+import torch
 
-# Charger le modèle d'analyse de sentiment multilingue
-classifier = pipeline("sentiment-analysis", model="bert-base-multilingual-cased")
+# Charger le modèle d'analyse de sentiment multilingue spécialisé
+# Ce modèle est entraîné spécifiquement pour l'analyse de sentiment en plusieurs langues
+classifier = pipeline("sentiment-analysis", 
+                     model="nlptown/bert-base-multilingual-uncased-sentiment",
+                     device=0 if torch.cuda.is_available() else -1)
 
 def analyze_sentiment(text):
     """
@@ -16,34 +20,52 @@ def analyze_sentiment(text):
         Dictionnaire avec le sentiment et le score
     """
     if not text.strip():
-        return {"Erreur": "Veuillez entrer un texte valide"}
+        return "Veuillez entrer un texte valide"
     
     try:
-        # Analyser le sentiment
-        result = classifier(text[:512])  # Max 512 tokens pour BERT
+        # Nettoyer et analyser le sentiment du texte
+        text_clean = text.strip()
         
-        # Formater la réponse
-        label = result[0]['label']
-        score = round(result[0]['score'] * 100, 2)
+        # Analyser le sentiment (forcer une nouvelle analyse)
+        result = classifier(text_clean[:512], top_k=1)  # Max 512 tokens pour BERT
         
-        # Mapper les labels
-        sentiment_map = {
-            "POSITIVE": "✅ Positif",
-            "NEGATIVE": "❌ Négatif", 
-            "NEUTRAL": "⚪ Neutre"
-        }
-        
-        output = f"""
-        **Analyse du Sentiment**
-        
-        📝 Texte: {text}
-        
-        😊 Sentiment: {sentiment_map.get(label, label)}
-        
-        📊 Confiance: {score}%
-        """
-        
-        return output
+        if result and len(result) > 0:
+            result_item = result[0]
+            label = result_item['label']
+            score = round(result_item['score'] * 100, 2)
+            
+            # Mapper les labels du modèle nlptown
+            # Ce modèle retourne: 1 star = Négatif, 3 stars = Neutre, 5 stars = Positif
+            sentiment_map = {
+                "1 star": "❌ NÉGATIF",
+                "2 stars": "😞 NÉGATIF", 
+                "3 stars": "⚪ NEUTRE",
+                "4 stars": "😊 POSITIF",
+                "5 stars": "✅ POSITIF"
+            }
+            
+            # Obtenir le sentiment avec émoticône
+            sentiment_text = sentiment_map.get(label, label)
+            
+            output = f"""
+**Analyse du Sentiment**
+
+📝 Texte analysé:
+{text}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+😊 **Résultat**: {sentiment_text}
+
+📊 **Confiance**: {score}%
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            """
+            
+            return output
+        else:
+            return "Erreur: Impossible d'analyser le texte"
+            
     except Exception as e:
         return f"Erreur: {str(e)}"
 
